@@ -1,0 +1,102 @@
+---
+type: Log
+title: Log
+description: The running history of Void Hammer, newest last.
+tags: [status:current, audience:dev, confidence:asserted]
+timestamp: 2026-10-17T00:00:00Z
+---
+
+## 2026-10-17 — Founding
+
+Founded by the author during a Void Maiz session, after a day of research into
+running Void Hormiga for a client with 40+ Apple and Android devices off the
+grid. The author: *"This is making me think we might need a new void
+application that's purely like a dictionary for how to set up hardware for
+other devices, and easily flash code on them … keeps track of pricing for those
+devices, and which vendors to purchase from … bulk purchases … a massive
+dictionary of documentation, where we also go through and have our own format
+for the documentation."* And: *"The research we've been doing should kinda go
+there now (though, maiz can keep research knowledge? Or at least a reference)."*
+
+**Named Void Hammer** (the author's fallback) rather than Void Lightyear: an
+operating company is called Lightyear, and beside Void Buzz the name reads as
+Disney's Buzz Lightyear. Q1 lets the author overrule.
+
+**Written:** the [charter](/concepts/charter.md), [the Hammer format](/concepts/format.md)
+(Diátaxis's four kinds and Carroll's minimalism research, as an OKF profile),
+[catalog, prices and bulk](/concepts/catalog.md), [flashing](/concepts/flashing.md),
+[family](/concepts/family.md) (the Hormiga question: shared through Void Maiz),
+[prior art](/concepts/prior-art.md), and the research report
+[off-grid collaboration](/research/off-grid-collaboration.md).
+
+**Moved in from Void Maiz:** the field kit's index, choosing and setup pages
+(Void Maiz's `okf/hardware/`, written earlier the same day). The setup guide
+was rewritten in the Hammer format as its first real example: goal, everything
+needed with quantities, the risks up front, steps with ids that each say what
+you should see and what to do if not, the at-home test, packing, undo. Void
+Maiz keeps the software design (`VoidMaiz:/concepts/field-network.md`) and a
+pointer here.
+
+Nothing is built, bought or measured.
+
+## 2026-10-17 (later) — Hardware for 30 to 50 devices; the first dictionary entries
+
+The author: *"Let's rly look into like 30-50 devices range, and hardware that
+could support that."* Written: [hardware for 30 to 50 devices](/research/thirty-to-fifty.md).
+The finding that shapes everything: at that size **airtime runs out, not
+bandwidth** (25–30 active clients per radio; multicast at the slowest basic
+rate; legacy clients; bodies absorbing 5 GHz; battery power). The traffic a Void
+application makes at 40 is light **if** the brain coalesces presence and files
+go as thumbnails with originals fetched on demand; a burst of pushed photos is
+the one thing that can saturate a room (both rules sent to Void Maiz's field
+network page). Configuration rules: two networks by band, 40 MHz on 5 GHz,
+legacy rates off, 802.11r, access points above head height. Four builds
+compared; lean **A** (two Slate 7s, a third when the test shows the need).
+Power for a day under the airline rules; 12 V gear from a PD bank needs a bank
+that offers 12 V. Testing: real phones for behaviour, a swarm of ESP32-C5
+boards for radio load (an idea, not built), simulated headless members for
+protocol load.
+
+**The first eight dictionary entries** (`devices/`), in the Hammer format:
+Slate 7, Beryl AX, OpenWrt One, Flint 3, Omada EAP650, Raspberry Pi 5, N100/N150
+mini PCs, ESP32-C5. The setup guide gained the two-network rule, steps 1.3b and
+1.3c, light stands, and an optional load test (C.8).
+
+## 2026-10-17 (later still) — Networking moves here from Void Maiz; cells
+
+The author: *"we can begin having hammer be the networking stuff and remove it
+from maiz, so that maiz becomes more pure. But be very careful with this. Be sure
+things are using palabra correctly as well. Make sure that maiz maintains the
+functionality it had before."* Before that, the author's ideal scenario: a router
+plus an old laptop or a Pi, set up by Hammer, any device joining, cells linked
+by a rule, ESP32s helping, Void Chisme watching.
+
+**The move** ([networking](/concepts/networking.md)): six headers, seven sources
+and five tests from Void Maiz into `net/` (`voidhammer_reach`, `voidhammer_net`),
+with their `maiz::` names, Void Maiz's old headers forwarding and its old
+targets kept as aliases. Baselines taken first: Void Maiz 26/26; Interaction
+Combinators builds and its duo selftest passes; Void Hormiga builds and passes
+55/56 (the known `reduce_conformance`). After the move: Void Maiz 26/26 (the five
+networking tests built from here); Interaction Combinators' desktop selftest all
+ok and its Android library linked from Hammer's; Void Hormiga's **first attempt
+failed** (`hormiga_sync` links only `voidmaiz_lan` and the alias did not export
+Void Maiz's include folder), fixed, and rebuilt (numbers in Void Maiz's log).
+Palabra checked against its embedding contract (one cJSON, byte-identical
+across Maiz, Palabra and Core; added once; Reticulum's MSVC switch respected).
+Pages moved too: [LAN transport](/concepts/lan-transport.md),
+[radios](/concepts/radios.md), [field network](/concepts/field-network.md).
+Questions moved: Void Maiz's Q38, Q41, Q42 are Q7–Q9 here (Q9 revised for
+phones that keep mobile data); Q10 (rename to `hammer::`) and Q11 (who owns the
+cell plan) opened.
+
+**Cells** ([cells](/concepts/cells.md), [linking cells](/research/linking-cells.md),
+[old laptop](/devices/old-laptop.md)): the scenario designed step by step. The
+research findings that decide it: roaming is automatic and the phone's when
+cells share name, security and password (Apple supports 802.11k/v/r);
+capacity grows only with distinct channels; cable or a dedicated bridge costs
+phones nothing while a single-radio mesh roughly halves throughput per hop;
+channels are a graph-colouring problem; "linking" means either one network or a
+federation of networks syncing their work; on Android mobile data coexists, on
+iPhone mostly (so two modes, Q9). Messages: Void Chisme (the cell plan and the
+sensor, Q11), Void Palabra (its consumer moved), Interaction Combinators and
+Void Hormiga (nothing to change).
