@@ -1,0 +1,54 @@
+{
+  "manifest": "void/0.1",
+  "name": "voidhammer",
+  "display_name": "Void Hammer",
+  "kind": "runtime",
+  "version": "0.1.0",
+  "license": "MIT",
+  "repository": "https://github.com/migriv24/VoidHammer",
+  "description": "A dictionary of hardware and a library of tutorials in one learnable format, with flashing, prices and bulk planning. Today, the code is the family's networking (net/): reaching devices, the sync engine over Void Palabra, the radios.",
+  "status": "alpha",
+  "status_note": "Phase 0 (okf/index.md). The application is not built. What builds is net/, moved from Void Maiz on 2026-10-17, and since Void Maiz's main carried that move (2026-11-02) every host that includes Maiz's networking headers compiles Hammer's code. No release tag yet: a requirer gets the default branch.",
+  "kind_note": "A library with no user-facing install today, hence `runtime`; the schema has no `library` kind. It becomes an application when the dictionary and guides are built, and this field changes then.",
+
+  "requires": [
+    {
+      "name": "voidmaiz",
+      "kind": "runtime",
+      "version": "*",
+      "sibling": "../VoidMaiz",
+      "repository": "https://github.com/migriv24/VoidMaiz",
+      "link": "static",
+      "note": "net/ is NOT standalone yet: it is built from Void Maiz's CMakeLists, which adds ../VoidHammer/net when it exists (VOIDHAMMER_ROOT is Maiz's variable, not ours) and keeps `voidmaiz_lan` / `voidmaiz_net` as aliases. voidhammer_net links the `voidmaiz` target, and both targets use Maiz's vendored cJSON (VOIDMAIZ_VENDOR_DIR). Maiz must not name Hammer in its own requires: that edge would be a cycle, and the hosting is recorded here."
+    },
+    {
+      "name": "voidpalabra",
+      "kind": "runtime",
+      "version": "*",
+      "sibling": "../VoidPalabra",
+      "repository": "https://github.com/migriv24/VoidPalabra",
+      "link": "static",
+      "via": "voidmaiz",
+      "note": "the sync engine (voidhammer_net) is built only when the `voidpalabra` target exists, and Reticulum (rnslink, rnsradio) only when `voidpalabra_reticulum` does. Void Maiz's CMake adds Palabra; we consume it, we do not add it (okf/concepts/networking.md)."
+    }
+  ],
+
+  "vendors": [],
+  "_vendors_note": "Nothing of our own: one cJSON per process, Void Maiz's, byte-identical to Void Core's and Void Palabra's. Hammer adds no notices.",
+
+  "interacts_with": [],
+
+  "provides": {
+    "libraries": ["voidhammer_reach", "voidhammer_net"],
+    "aliases_in_voidmaiz": ["voidmaiz_lan", "voidmaiz_net"],
+    "headers": "net/include/voidhammer/",
+    "documents": {
+      "knowledge_bundle": "okf/"
+    }
+  },
+
+  "platforms": ["windows-x64", "linux-x64", "macos-universal", "android-arm64"],
+  "_platforms_note": "Whatever the host builds for: net/ has Windows (iphlpapi, ws2_32) and Android (JNI) branches and is otherwise portable. The hosts today are Void Hormiga and Interaction Combinators, both through Void Maiz.",
+
+  "version_sources": []
+}

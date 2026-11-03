@@ -100,3 +100,25 @@ federation of networks syncing their work; on Android mobile data coexists, on
 iPhone mostly (so two modes, Q9). Messages: Void Chisme (the cell plan and the
 sensor, Q11), Void Palabra (its consumer moved), Interaction Combinators and
 Void Hormiga (nothing to change).
+
+## 2026-11-02 — A manifest, a license, and a public repository
+
+Void Maiz's `main` carried the networking move today, so `voidmaiz/lan.hpp`
+forwards to `voidhammer/lan.hpp` on every machine and Void Hormiga **requires**
+Hammer (it was optional). With no `void.json`, `mago stage voidhormiga` refused
+("requires voidhammer, which has no manifest"). With no remote, no machine but
+one could build Hormiga, so its CI and its Linux and macOS release runners were
+red. Hormiga 0.2.4 is held on both.
+
+On the author's call, in a session shared with Void Mago:
+
+- **`void.json`**: `kind: "runtime"` at 0.1.0 (the application is not built),
+  requiring Void Maiz and Void Palabra, both static. The Maiz edge records that
+  `net/` is built from Maiz's CMake. Maiz must not name Hammer back, because
+  that would be a cycle. Nothing vendored: the cJSON is Maiz's.
+- **`LICENSE`**: MIT, the family's text.
+- **Published** at https://github.com/migriv24/VoidHammer (public, `main`, no
+  tag), the URL Hormiga's manifest and workflows already used.
+
+`mago doctor` is clean for Hammer, and `mago plan voidhormiga` resolves with
+Hammer compiled in. No code changed.
