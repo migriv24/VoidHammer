@@ -122,3 +122,68 @@ On the author's call, in a session shared with Void Mago:
 
 `mago doctor` is clean for Hammer, and `mago plan voidhormiga` resolves with
 Hammer compiled in. No code changed.
+
+## 2026-12-20 — "A splice did not round-trip": the cause was in Palabra
+
+Reported from Void Hormiga, whose author allowed work here the same day: once
+a Hormiga station edited its own copy (it now publishes how reliable it is), a
+member's merge with it showed `values` conflicts on one empty facet of the
+member's newest rune, `Network::splice_merged` warned *"a splice did not
+round-trip"*, and in one run the rune arrived with no name.
+
+- **Found by tracing `observe_local`** (a temporary trace, removed): what the
+  check recorded was the receiving replica's own null for a facet of a rune
+  whose atoms had arrived in two batches. Palabra's flatten shows such a field
+  as null, and its `observe` wrote that null as an edit. Fixed in Void Palabra
+  (its log, 2026-12-20). The round-trip check did its job: the cause was
+  not here.
+- **`net_smoke`, one new case:** a station edits a mantle of its own (a
+  profile, six measure runes, weighted links) while a member adds a rune,
+  with and without a shared history, over a document big enough to span many
+  frames. It passed before the Palabra fix as well: this harness's pump does
+  not split a rune across batches. It stays as the station-shaped regression
+  case.
+- **New: `Network::starting_history()`**, the history a host hands a
+  joiner with the copy: the replica's document as it is shared
+  (`vps::exportable`, so a private rune never leaves in it), after observing
+  the host's latest edits. Hormiga handed over a file the network layer never
+  read, so a joiner's history started empty and a card the host deleted
+  between the copy and the first sync came back (Hormiga's discussion,
+  2026-12-20). A host merges it into the joiner's new replica.
+  `net_smoke`'s station case now has a seeded variant: the founder holds a
+  private note when the history is taken (it is not in it), and deletes a
+  card before the first meeting; the card stays deleted on both. Additive:
+  no existing call changed.
+- **Verified per rule 10**, after both changes: Void Maiz built and its tests
+  run, Interaction Combinators built and its duo selftest run, Void
+  Hormiga's suite run (see their logs).
+
+## The radio's beacon (2026-12-20)
+
+Void Hormiga's author asked for a plaza of *"who is arround me"* over
+Bluetooth, people seen without connecting. The radio carried bytes only on a
+connection, and a ten-byte tag in the advertisement that was the room's, not
+the application's to change by the half second. So a beacon, additive:
+
+- **`RadioPlatform::beacon(RadioKind, bytes)`**, defaulting to false, and
+  `RadioEvent::Type::beacon` (appended after `error`, so no existing value
+  moved). `kBeaconBytes = 13`: what fits beside a 128-bit service UUID in a
+  legacy scan response. Le only; Wi-Fi Direct is refused.
+- **Android** (`MaizRadio.java`, in Void Maiz, which still carries the Java;
+  its own log says so): a non-connectable legacy `AdvertisingSet` (API 26+)
+  under a second service UUID, its own scan with a filter on that UUID, reports
+  throttled to one per address per 250 ms, the bytes as the event's bytes and
+  the advertiser's tx level in the detail. Reached through
+  `MaizActivity.maizRadioBeacon`; an older activity reads as no beacon.
+- **The loopback radio** sends beacons as UDP datagrams on 127.0.0.1 every
+  250 ms with a fixed strength, so three processes on one computer stand in a
+  square (Hormiga's `plaza_near_e2e.sh`).
+- **`radio_smoke`**, a beacon block: two loopback radios cross binary bytes
+  whole, each with its configured strength; replacing truncates to 13; Wi-Fi
+  Direct is refused; stopping stops.
+- **Not tried on two phones.** The Java compiles in Hormiga's APK build; what a
+  real phone reports is for the author's testing after the release.
+- **Verified per rule 10**: Void Maiz built and its tests run, Interaction
+  Combinators built and its duo selftest run, Void Hormiga's suite run (their
+  logs).
+

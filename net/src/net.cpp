@@ -146,6 +146,17 @@ void Network::observe_local(bool force) {
     }
 }
 
+std::string Network::starting_history() {
+    observe_local(true);
+    const vps::Host h = make_host();
+    voidpalabra::Doc exp = vps::exportable(replica_.doc(), h.share, replica_.policy());
+    if (!exp.root) return {};
+    char* t = cJSON_PrintUnformatted(exp.root);
+    std::string out = t ? t : "";
+    cJSON_free(t);
+    return out;
+}
+
 void Network::splice_merged() {
     // an edit made since the last tick is RECORDED first, never overwritten
     observe_local(false);

@@ -84,6 +84,8 @@ struct RadioEvent {
         group,        // Wi-Fi Direct: a group formed; `detail` = "owner <ip>" | "client <owner ip>"
         group_gone,   // Wi-Fi Direct: the group dissolved
         error,        // `detail`
+        beacon,       // `bytes` is what `peer` broadcasts as a beacon (also in `tag`, as hex);
+                      // `rssi` its strength; `detail` "tx=<dBm>" when it said its power
     };
     Type type = Type::error;
     RadioKind kind = RadioKind::Ble;
@@ -112,7 +114,23 @@ class RadioPlatform {
      * sender's patience both need. */
     virtual std::size_t backlog(const std::string& peer) const = 0;
     virtual void poll(std::vector<RadioEvent>& out) = 0;
+    /* LE: broadcast `bytes` (at most kBeaconBytes) as a BEACON, a
+     * connectionless advertisement of its own service that anyone nearby may
+     * read, and report others' beacons as `beacon` events with their strength.
+     * Calling it again replaces what is broadcast, cheaply (no reconnect, no
+     * restarted scan): a beacon may change twice a second. Empty bytes stop
+     * it. Independent of start(): a device can beacon with no room service.
+     * False where there is no such radio (the default) or no permission.
+     * (2026-12-20, for Void Hormiga's open plaza: who is around me.) */
+    virtual bool beacon(RadioKind kind, const std::string& bytes) {
+        (void)kind;
+        (void)bytes;
+        return false;
+    }
 };
+
+/* What one beacon carries: a scan response beside a 128-bit service UUID. */
+inline constexpr std::size_t kBeaconBytes = 13;
 
 /* The process-wide radio (null until a shell installs one). */
 void install_radio(std::unique_ptr<RadioPlatform> platform);
@@ -132,6 +150,13 @@ struct LoopbackRadioOptions {
     int connect_port = 0; // 0 = do not connect
     std::string name = "desktop";
     double bytes_per_second = 6000;
+    /* Beacons, as UDP datagrams on 127.0.0.1 (none of the stream above):
+     * receive on `beacon_listen_port`, send to each of `beacon_to` four times
+     * a second. Every datagram carries `beacon_rssi`, the strength a receiver
+     * reports for this radio, so a test can place devices near or far. */
+    int beacon_listen_port = 0;
+    std::vector<int> beacon_to;
+    int beacon_rssi = -60;
 };
 std::unique_ptr<RadioPlatform> loopback_radio(const LoopbackRadioOptions& options);
 

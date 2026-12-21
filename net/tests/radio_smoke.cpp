@@ -154,6 +154,52 @@ int main(int argc, char** argv) {
         CHECK(rns::Hdlc::frame("a\x7e" "b").find('\x7e', 1) == rns::Hdlc::frame("a\x7e" "b").size() - 1);
     }
 
+    // ── beacons (2026-12-20): connectionless, updatable, with their strength ──
+    {
+        const int bp = 47600 + (int)(std::chrono::steady_clock::now().time_since_epoch().count() % 300);
+        maiz::LoopbackRadioOptions oa, ob;
+        oa.name = "near", oa.beacon_listen_port = bp, oa.beacon_to = {bp + 1}, oa.beacon_rssi = -55;
+        ob.name = "far", ob.beacon_listen_port = bp + 1, ob.beacon_to = {bp}, ob.beacon_rssi = -78;
+        auto ra = maiz::loopback_radio(oa), rb = maiz::loopback_radio(ob);
+        CHECK(ra->beacon(maiz::RadioKind::Ble, std::string("\x01hello\x00", 7)));
+        CHECK(rb->beacon(maiz::RadioKind::Ble, "far-1"));
+        CHECK(!ra->beacon(maiz::RadioKind::WifiDirect, "x"));  // a beacon is LE only
+        auto wait_for = [&](maiz::RadioPlatform& r, const std::string& want, int& rssi, std::string& peer) {
+            for (int i = 0; i < 200; ++i) {
+                std::vector<maiz::RadioEvent> ev;
+                r.poll(ev);
+                for (auto& e : ev)
+                    if (e.type == maiz::RadioEvent::Type::beacon && e.bytes == want) {
+                        rssi = e.rssi, peer = e.peer;
+                        return true;
+                    }
+                std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            }
+            return false;
+        };
+        int rssi = 0;
+        std::string peer;
+        CHECK(wait_for(*rb, std::string("\x01hello\x00", 7), rssi, peer));  // binary bytes cross whole
+        CHECK(rssi == -55 && peer == "loop:near");
+        CHECK(wait_for(*ra, "far-1", rssi, peer));
+        CHECK(rssi == -78 && peer == "loop:far");
+        CHECK(ra->beacon(maiz::RadioKind::Ble, "0123456789abcdefXYZ"));  // replaced, cut to kBeaconBytes
+        CHECK(wait_for(*rb, std::string("0123456789abcdefXYZ").substr(0, maiz::kBeaconBytes), rssi, peer));
+        CHECK(ra->beacon(maiz::RadioKind::Ble, ""));  // stopped
+        std::this_thread::sleep_for(std::chrono::milliseconds(400));
+        {
+            std::vector<maiz::RadioEvent> drain;
+            rb->poll(drain);
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(600));
+        std::vector<maiz::RadioEvent> after;
+        rb->poll(after);
+        bool heard = false;
+        for (auto& e : after) heard |= e.type == maiz::RadioEvent::Type::beacon;
+        CHECK(!heard);
+        rb->beacon(maiz::RadioKind::Ble, "");
+    }
+
     // ── two devices over the loopback radio ──
     namespace fs = std::filesystem;
     const fs::path tmp = fs::temp_directory_path() / "maiz_radio_smoke";

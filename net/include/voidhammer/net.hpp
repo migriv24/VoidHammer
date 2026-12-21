@@ -186,6 +186,15 @@ class Network {
     void tick(NetMillis now, const std::vector<std::string>& selection_ids,
               const Surfaces& surfaces, const CollabOut& collab);
 
+    /* The history a device that joins from a COPY of this document starts
+     * from: this replica's document, after observing the current state, in
+     * its shareable projection (the filter every session sends through, so
+     * nothing withheld is in it). A joiner merges it into its new replica,
+     * under its own id, before its first session; without it, a rune deleted
+     * here between the copy and their first meeting comes back on both
+     * devices (Void Hormiga, 2026-12-20). JSON; "" if it cannot be printed. */
+    std::string starting_history();
+
     /* Start every link's session again, from this device's whole state. The
      * recovery a person reaches for when two screens disagree and nobody knows
      * why: a new session nonce makes each peer forget what it believed was

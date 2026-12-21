@@ -1,7 +1,7 @@
 ---
 type: Concept
 title: Radios — Bluetooth LE and Wi-Fi Direct, and Reticulum over them
-description: "The radio holiday (voidmaiz/radio.hpp) and the bridge to Reticulum (voidmaiz/rnsradio.hpp), built 2026-10-05 for Void Hormiga's phones on its author's ask: share with no Wi-Fi in common, never a hotspot. Bytes between nearby devices, nothing more; a connected LE peer becomes a Palabra pipe, a Wi-Fi Direct group a UDP interface; the application chooses the tag and whom to connect. The Android half, the desktop stand-in, what was measured and what needs two phones."
+description: "The radio holiday (voidmaiz/radio.hpp) and the bridge to Reticulum (voidmaiz/rnsradio.hpp), built 2026-10-05 for Void Hormiga's phones on its author's ask: share with no Wi-Fi in common, never a hotspot. Bytes between nearby devices, nothing more; a connected LE peer becomes a Palabra pipe, a Wi-Fi Direct group a UDP interface; the application chooses the tag and whom to connect. Since 2026-12-20 also a beacon: 13 bytes on a non-connectable advertisement that every device nearby reads without connecting. The Android half, the desktop stand-in, what was measured and what needs two phones."
 resource: net/include/voidhammer/radio.hpp
 tags: [status:current, audience:dev, audience:host, confidence:measured]
 timestamp: 2026-10-05T00:00:00Z
@@ -53,6 +53,19 @@ Bytes between nearby devices. It knows no Reticulum and no application.
 - **`loopback_radio`**, the desktop stand-in: "LE" as a local TCP stream,
   throttled to a chosen speed, with the same hello (name and tag). Two processes
   on one computer exercise everything above the radio this way.
+- **A beacon (2026-12-20)**: `beacon(kind, bytes)` puts up to `kBeaconBytes`
+  (13) on the air under a second service UUID (`6d61697a-0004-…`), in the scan
+  response of a **non-connectable** advertising set (Android API 26+), and the
+  scan reports every beacon heard as a `RadioEvent::Type::beacon` with the
+  bytes, the signal, and `tx=<level>` in its detail. Calling it again replaces
+  the bytes; empty bytes stop it; Wi-Fi Direct is refused. Nothing connects:
+  it is for a presence many devices read at once without anyone dialling
+  (Void Hormiga's plaza pages a card through it, its plaza.md §3), and the
+  application decides what the bytes say. Android throttles reports to one per
+  address per 250 ms. The loopback radio sends beacons as UDP datagrams on
+  127.0.0.1 (`beacon_listen_port`, `beacon_to`, a fixed `beacon_rssi`), every
+  250 ms; `radio_smoke` crosses binary bytes whole between two of them. Not
+  tried on two phones yet.
 
 # The bridge (`voidmaiz/rnsradio.hpp`, in `voidmaiz_net` with Reticulum)
 

@@ -67,7 +67,7 @@ struct Device {
      * mint two ids for one name and conflict on it forever (found by this test,
      * 2026-09-19 — `mantle=team field=id` on every merge). */
     Device(std::string n, const std::string& replica_id, bool cautious = false,
-           bool founder = true)
+           bool founder = true, const std::string& seed = std::string())
         : name(std::move(n)) {
         core.set_log_sink([this](std::string_view l, std::string_view op, std::string_view m) {
             log.push_back({std::string(l), std::string(op), std::string(m)});
@@ -82,6 +82,17 @@ struct Device {
         std::string why;
         if (!voidpalabra::Replica::create(replica_id, r, &why))
             std::cerr << "replica create failed: " << why << "\n";
+        /* A JOINER'S STARTING HISTORY: the founder's replica document, carried
+         * with the copy, merged under the joiner's own id. Without it a rune the
+         * founder deletes between the copy and their first meeting comes back,
+         * on both devices: the founder's removal saw only the founder's tags,
+         * and the joiner observed the rune as its own (Void Hormiga, 2026-12-20). */
+        if (!seed.empty()) {
+            voidpalabra::Doc d;
+            d.root = cJSON_Parse(seed.c_str());
+            if (!d.root || r.merge(d, &why) != voidpalabra::MergeResult::ok)
+                std::cerr << "seed merge failed: " << why << "\n";
+        }
 
         NetOptions o;
         o.persist = [this](const std::string& bytes) {
@@ -867,6 +878,105 @@ int main() {
         CHECK(has_text(c.state(), "edited-by-a"));
         CHECK(a.net->replica().conflicts().empty()); // nothing standing once converged
         CHECK(!warned_round_trip(a) && !warned_round_trip(b) && !warned_round_trip(c));
+    }
+
+    // ── a station edits its own copy while a member adds a rune (Void Hormiga,
+    //    2026-12-20: "a splice did not round-trip", a values conflict on one
+    //    empty facet of the member's new rune, once that rune's name lost) ──────
+    for (int shared_history = 1; shared_history >= 0; --shared_history) {
+        static const char* kMeasure = R"({"glyph":"reliability","label":"Measure","kind":"measure","fields":["title"]})";
+        static const char* kProfile = R"({"glyph":"profile","label":"Profile","fields":["username","tier","serves","measured","schedule"]})";
+        Device a("ana", shared_history ? "replica-ana-0000000071" : "replica-ana-0000000081");
+        a.core.register_glyph(kMeasure);
+        a.core.register_glyph(kProfile);
+        NetMillis now = 1000;
+        Wire wire;
+        a.core.dispatch("rune new card ana-card");
+        a.core.dispatch("set ana-card text first");
+        // a document of some size, so a whole history spans many frames
+        for (int i = 0; i < 120; ++i) {
+            const std::string n = "old-" + std::to_string(i);
+            a.core.dispatch("rune new card " + n);
+            a.core.dispatch("set " + n + " text " + std::string(200, char('a' + i % 26)));
+        }
+        // without a shared history, the station is a copy of the document that
+        // carried the founder's replica document as its starting history
+        std::string seed;
+        if (!shared_history) {
+            a.core.dispatch("rune new card private-note");
+            a.core.dispatch("tag private-note +private");
+            const std::string secret = a.id_of("private-note");
+            seed = a.net->starting_history();
+            CHECK(!seed.empty() && has_text(seed, a.id_of("old-7")));
+            CHECK(!has_text(seed, secret));  // withheld, as every session withholds it
+            a.core.dispatch("rm private-note");
+        }
+        Device b("st", shared_history ? "replica-st-00000000072" : "replica-st-00000000082", false, false, seed);
+        b.core.register_glyph(kMeasure);
+        b.core.register_glyph(kProfile);
+        if (shared_history) {
+            a.net->connect("st", now);
+            b.net->connect("ana", now);
+            pump({&a, &b}, now, 80, wire);
+            b.adopt();
+        } else {
+            // the station holds the same document, carried as a file, and its
+            // replica starts from the founder's history (the seed), never met
+            CHECK(b.core.replace_state(a.state()));
+            b.adopt();
+            // the founder deletes a rune after the copy left and before they first meet
+            CHECK(a.core.dispatch("rm old-7").ok);
+            a.net->connect("st", now);
+            b.net->connect("ana", now);
+        }
+        // the station publishes about itself, in a mantle of its own
+        for (const char* c : {"mantle new network", "use network", "rune new profile p-1", "set p-1 username station",
+                              "set p-1 tier unknown", "set p-1 serves station", "set p-1 measured 2026-12-20"})
+            CHECK(b.core.dispatch(c).ok);
+        for (const char* m : {"availability", "reach", "mobility", "power", "capacity", "record"}) {
+            const std::string r = std::string("rel-") + m;
+            CHECK(b.core.dispatch("rune new reliability " + r).ok);
+            CHECK(b.core.dispatch("tag " + r + " +type:reliability").ok);
+            CHECK(b.core.dispatch("set " + r + " title " + m).ok);
+            CHECK(b.core.dispatch("link p-1 " + r + " --relation reliability --weight 0.55").ok);
+        }
+        // the member, meanwhile, adds a rune
+        a.core.dispatch("use team");
+        CHECK(a.core.dispatch("rune new card bob").ok);
+        CHECK(a.core.dispatch("set bob text hi").ok);
+        pump({&a, &b}, now, 300, wire);
+
+        const bool rt = warned_round_trip(a) || warned_round_trip(b);
+        const auto ca = a.net->conflicts(), cb = b.net->conflicts();
+        if (rt || !ca.empty() || !cb.empty() || b.id_of("bob").empty() || same_doc(a.core) != same_doc(b.core)) {
+            std::cerr << "--- station case, shared_history=" << shared_history << " round_trip=" << rt << "\n";
+            for (auto* d : {&a, &b}) {
+                for (const auto& c : d->net->conflicts()) {
+                    std::cerr << "  " << d->name << " conflict " << c.kind << " " << c.mantle << " " << c.rune_name << " "
+                              << c.field << ":";
+                    for (const auto& sd : c.sides) std::cerr << " <" << sd << ">";
+                    std::cerr << "\n";
+                }
+                for (const auto& n : d->notes)
+                    if (n.level != "info") std::cerr << "  " << d->name << " note " << n.level << ": " << n.text << "\n";
+            }
+        }
+        CHECK(!rt);
+        CHECK(ca.empty() && cb.empty());
+        CHECK(!b.id_of("bob").empty() && !a.id_of("p-1").empty());
+        CHECK(same_doc(a.core) == same_doc(b.core));
+        if (!shared_history && (!a.id_of("old-7").empty() || !b.id_of("old-7").empty()))
+            std::cerr << "--- station case: old-7, deleted before the first meeting, came back (member "
+                      << !a.id_of("old-7").empty() << ", station " << !b.id_of("old-7").empty() << ")\n";
+        if (!shared_history) CHECK(a.id_of("old-7").empty() && b.id_of("old-7").empty());
+
+        // a deletion made after they met must stay deleted on both
+        CHECK(a.core.dispatch("rm old-5").ok);
+        pump({&a, &b}, now, 300, wire);
+        if (!b.id_of("old-5").empty() || !a.id_of("old-5").empty())
+            std::cerr << "--- station case, shared_history=" << shared_history << ": old-5 came back (member "
+                      << !a.id_of("old-5").empty() << ", station " << !b.id_of("old-5").empty() << ")\n";
+        CHECK(b.id_of("old-5").empty() && a.id_of("old-5").empty());
     }
 
     if (failures) {

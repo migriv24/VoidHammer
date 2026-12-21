@@ -9,6 +9,8 @@
  * target: src/lan/radio_loopback.cpp. */
 #include "voidhammer/radio.hpp"
 
+#include <algorithm>
+
 namespace maiz {
 
 namespace {
@@ -149,6 +151,19 @@ class AndroidRadio : public RadioPlatform {
         e.env->DeleteLocalRef(p);
         return e.threw() || n < 0 ? 0 : (std::size_t)n;
     }
+    bool beacon(RadioKind kind, const std::string& bytes) override {
+        Env e(a_);
+        if (!e.ok(a_)) return false;
+        jmethodID m = method(e.env, a_->clazz, "maizRadioBeacon", "(I[B)Z");
+        if (!m) return false;  // an older activity: no beacon, never a crash
+        const std::size_t n = std::min(bytes.size(), kBeaconBytes);
+        jbyteArray b = e.env->NewByteArray((jsize)n);
+        if (!b) return false;
+        e.env->SetByteArrayRegion(b, 0, (jsize)n, (const jbyte*)bytes.data());
+        const jboolean r = e.env->CallBooleanMethod(a_->clazz, m, (jint)kind, b);
+        e.env->DeleteLocalRef(b);
+        return !e.threw() && r;
+    }
     void poll(std::vector<RadioEvent>& out) override {
         Env e(a_);
         if (!e.ok(a_)) return;
@@ -174,7 +189,7 @@ class AndroidRadio : public RadioPlatform {
             ev.tag = f[4];
             ev.detail = f[5];
             ev.rssi = std::atoi(f[6].c_str());
-            if (ev.type == RadioEvent::Type::data) {
+            if (ev.type == RadioEvent::Type::data || ev.type == RadioEvent::Type::beacon) {
                 jbyteArray b = (jbyteArray)e.env->CallObjectMethod(a_->clazz, bytes);
                 if (!e.threw() && b) {
                     const jsize len = e.env->GetArrayLength(b);

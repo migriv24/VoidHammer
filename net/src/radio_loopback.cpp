@@ -12,6 +12,7 @@
 #include "voidhammer/radio.hpp"
 
 #include <algorithm>
+#include <cstdlib>
 #include <atomic>
 #include <chrono>
 #include <deque>
@@ -55,7 +56,10 @@ class LoopbackRadio : public RadioPlatform {
         WSAStartup(MAKEWORD(2, 2), &wsa);
 #endif
     }
-    ~LoopbackRadio() override { stop(RadioKind::Ble); }
+    ~LoopbackRadio() override {
+        stop(RadioKind::Ble);
+        stop_beacon();
+    }
 
     RadioAccess access(RadioKind kind) override {
         return kind == RadioKind::Ble ? RadioAccess::Ready : RadioAccess::Unavailable;
@@ -91,6 +95,23 @@ class LoopbackRadio : public RadioPlatform {
         std::lock_guard<std::mutex> lk(mu_);
         return peer == peer_id_ ? out_.size() : 0;
     }
+    /* Beacons: datagrams on 127.0.0.1, "MAIZBEACON1 <name>\t<rssi>\t<bytes>",
+     * sent four times a second to each of beacon_to, read on
+     * beacon_listen_port. A thread of their own, so a beacon needs no stream. */
+    bool beacon(RadioKind kind, const std::string& bytes) override {
+        if (kind != RadioKind::Ble) return false;
+        if (!opt_.beacon_listen_port && opt_.beacon_to.empty()) return false;
+        if (bytes.empty()) {
+            stop_beacon();
+            return true;
+        }
+        {
+            std::lock_guard<std::mutex> lk(mu_);
+            beacon_bytes_ = bytes.substr(0, kBeaconBytes);
+        }
+        if (!beacon_on_.exchange(true)) beacon_worker_ = std::thread([this] { run_beacon(); });
+        return true;
+    }
     void poll(std::vector<RadioEvent>& out) override {
         std::lock_guard<std::mutex> lk(mu_);
         for (auto& e : events_) out.push_back(std::move(e));
@@ -99,6 +120,64 @@ class LoopbackRadio : public RadioPlatform {
 
   private:
     static constexpr std::size_t kMaxBacklog = 512 * 1024;
+    std::atomic<bool> beacon_on_{false};
+    std::thread beacon_worker_;
+    std::string beacon_bytes_;  // under mu_
+    void stop_beacon() {
+        if (!beacon_on_.exchange(false)) return;
+        if (beacon_worker_.joinable()) beacon_worker_.join();
+    }
+    void run_beacon() {
+        const sock_t u = ::socket(AF_INET, SOCK_DGRAM, 0);
+        if (u == kBad) return;
+        if (opt_.beacon_listen_port) {
+            sockaddr_in a{};
+            a.sin_family = AF_INET;
+            a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+            a.sin_port = htons((unsigned short)opt_.beacon_listen_port);
+            if (::bind(u, (sockaddr*)&a, sizeof a) != 0)
+                emit({RadioEvent::Type::error, RadioKind::Ble, "", "", "", "", "loopback beacon: port in use"});
+        }
+        nonblock(u);
+        auto next_send = Clock::now();
+        static const char* hx = "0123456789abcdef";
+        while (beacon_on_) {
+            char buf[512];
+            for (;;) {
+                const int n = (int)::recvfrom(u, buf, sizeof buf, 0, nullptr, nullptr);
+                if (n <= 0) break;
+                const std::string d(buf, (std::size_t)n);
+                if (d.compare(0, 12, "MAIZBEACON1 ") != 0) continue;
+                const auto t1 = d.find('\t', 12);
+                const auto t2 = t1 == std::string::npos ? t1 : d.find('\t', t1 + 1);
+                if (t2 == std::string::npos) continue;
+                RadioEvent e{RadioEvent::Type::beacon, RadioKind::Ble, "", "", "", "", "", 0};
+                e.name = d.substr(12, t1 - 12);
+                e.peer = "loop:" + e.name;
+                e.rssi = std::atoi(d.substr(t1 + 1, t2 - t1 - 1).c_str());
+                e.bytes = d.substr(t2 + 1, kBeaconBytes);
+                for (unsigned char c : e.bytes) e.tag += hx[c >> 4], e.tag += hx[c & 15];
+                emit(std::move(e));
+            }
+            if (Clock::now() >= next_send) {
+                next_send = Clock::now() + std::chrono::milliseconds(250);
+                std::string msg = "MAIZBEACON1 " + opt_.name + "\t" + std::to_string(opt_.beacon_rssi) + "\t";
+                {
+                    std::lock_guard<std::mutex> lk(mu_);
+                    msg += beacon_bytes_;
+                }
+                for (const int port : opt_.beacon_to) {
+                    sockaddr_in a{};
+                    a.sin_family = AF_INET;
+                    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+                    a.sin_port = htons((unsigned short)port);
+                    ::sendto(u, msg.data(), (int)msg.size(), 0, (sockaddr*)&a, sizeof a);
+                }
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(30));
+        }
+        close_sock(u);
+    }
 
     void emit(RadioEvent e) {
         std::lock_guard<std::mutex> lk(mu_);
